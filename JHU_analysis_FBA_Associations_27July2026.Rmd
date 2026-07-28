@@ -1,0 +1,504 @@
+---
+title: "JHU_ADHD_analysis"
+author: "Mervyn Singh"
+date: "27/07/2026"
+output:
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# DATA SET-UP
+
+## Load required packages into your working environment
+```{r, include=FALSE, echo=FALSE}
+rm(list = (ls()))
+packages <- c("tidyverse","ggplot2","psych","broom","lme4","lmerTest","gridExtra","ggpubr","emmeans","corrplot","cowplot","mediation","ggsignif","jmvReadWrite","sjstats")
+if (length(setdiff(packages, rownames(installed.packages()))) > 0) {
+  install.packages(setdiff(packages, rownames(installed.packages())))  
+}
+lapply(packages, library, character.only = TRUE)
+```
+
+
+# AGE DISTRIBUTION PLOT
+
+```{r}
+# load data
+agedat = read.csv("agedat.csv")
+str(agedat)
+```
+
+```{r}
+# reformat vars
+agedat = agedat %>% mutate_at(c(1,4:5), as.factor)
+```
+
+```{r}
+# convert data to long format
+long <- agedat %>% gather(wave,AGE,-ID1,-SEX,-GROUP) %>%
+  mutate(wave = gsub("AGE_","",wave))
+
+# prepare data for plotting
+df_plot <- long %>% mutate(AGE = round(as.numeric(AGE),2)) %>% arrange(AGE) %>%
+  mutate(ID1 = factor(ID1, unique(ID1)))
+```
+
+```{r}
+# plot age distribution
+
+plot_age <- ggplot(df_plot, aes(y=ID1, x=AGE, group=ID1, colour=GROUP,shape=SEX))+
+  geom_line(size=.6,alpha=0.6) + 
+  ylab("Participants") +  #Specify titles for y-axis...
+  xlab("Age") +           #x-axis...
+  geom_point(size=2) +
+  scale_color_manual(values=custom_colors) +
+  theme_bw() +
+  theme(axis.line = element_line(colour = "black"),
+        axis.text.y = element_blank(),
+        axis.ticks.y = element_blank(),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + theme(legend.position="right") +
+  theme(text = element_text(size = 20)) 
+plot_age
+```
+
+```{r}
+# save
+ggsave("age_distribution_JHU.png", plot_age)
+```
+
+\nextpage
+
+# BRAIN-BEHAVIORAL ASSOCIATIONS
+
+
+## Load datafile into working environment
+```{r, include=FALSE, echo=FALSE}
+dat = read.csv("data_13_12.csv")
+```
+
+## View dataframe structure
+```{r, include=FALSE, echo=FALSE}
+str(dat)
+```
+
+## format variables
+```{r, include=FALSE, echo=FALSE}
+# categorical vars
+dat = dat %>% mutate_at(c(4,7),as.factor)
+
+# Recode factors
+levels(dat$GROUP) = list(TD_Controls = "0", ADHD = "1")
+levels(dat$SEX) = list(female = "0", male = "1")
+custom_colors <- c("ADHD" = "#F8766D", "TD_Controls" = "#00BFC4")
+
+# continuous vars
+dat = dat %>% mutate_at(c(1:3,5:6,8:55),as.numeric)
+
+# re-check data structure
+str(dat)
+```
+
+\nextpage
+
+# BASC PARENT REPORT ANALYSIS
+
+## Association between T1 residualised FBA METRICS and T2 residualised BASC PARENT-REPORT DEP scores (controlling for AGE & TCV) 
+
+```{r}
+
+# UNCINATE FASCICULUS 
+
+# Scatterplot of Right UF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p1 = dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=UF_R_DEP_BASCP_R, y=T2_BASCP_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Right UF FC") +
+  ylab("BASC-P Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right") + 
+  theme(legend.position="right") +
+  theme(text = element_text(size = 20)) +
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p1
+```
+
+```{r}
+# Scatterplot of Left UF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p2 =  dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=UF_L_DEP_BASCP_R, y=T2_BASCP_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) +
+  xlab("Left UF FC") +
+  ylab("BASC-P Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right") + 
+  theme(legend.position="right") +
+  theme(text = element_text(size = 20)) +
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p2
+```
+```{r}
+# join both plots
+jp1 = ggpubr::ggarrange(p1,p2,common.legend = TRUE, legend = "bottom")
+jp1
+# save image
+ggsave("UF_FBA_parent_report_scatterplot.png", jp1,width = 10, height = 5, dpi = 300, units = "in", device='png')
+```
+
+
+```{r}
+
+# INFERIOR LONGITUIDNAL FASCICULUS
+
+# Scatterplot of Right ILF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p3 = dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=ILF_R_DEP_BASCP_R, y=T2_BASCP_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Right ILF FC") +
+  ylab("BASC-P Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right") + 
+  theme(legend.position="right") +
+  theme(text = element_text(size = 20)) +
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p3
+```
+
+```{r}
+# Scatterplot of Left ILF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p4 = dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=ILF_L_DEP_BASCP_R, y=T2_BASCP_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Left ILF FC") +
+  ylab("BASC-P Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right") + 
+  theme(legend.position="right") +
+  theme(text = element_text(size = 20)) +
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p4
+```
+
+```{r}
+# join both plots
+jp2 = ggpubr::ggarrange(p3,p4,common.legend = TRUE, legend = "bottom")
+jp2
+# save image
+ggsave("ILF_FBA_parent_report_scatterplot.png", jp2,width = 10, height = 5, dpi = 300, units = "in", device='png')
+```
+
+
+## Covarying for CBCL Depression scores at T1
+```{r}
+# UNCINATE FASCICULUS 
+
+# Scatterplot of Right UF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p5 = dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=UF_R_DEP_BASCP_CBCL_R, y=T2_BASCP_DEP_CBCL_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab(" Right UF FC") +
+  ylab("BASC-P Depression (T2)") +
+  labs(caption = "covarying for CBCL scores at T1") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="bottom") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p5
+```
+
+```{r}
+
+# Scatterplot of Left UF FC (controlling for Age and TCV) with BASC Depression scores : Parent report (split into groups)
+p6 = dat %>% 
+  drop_na(GROUP) %>% 
+  ggplot(aes(x=UF_L_DEP_BASCP_CBCL_R, y=T2_BASCP_DEP_CBCL_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Left UF FC") +
+  ylab("BASC-P Depression (T2)") +
+  labs(caption = "covarying for CBCL scores at T1") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right") + 
+  theme(legend.position="right")  + 
+  theme(legend.position="bottom") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+p6
+```
+
+```{r}
+# join both plots
+jp3 = ggpubr::ggarrange(p5,p6,labels = c("A", "B"),common.legend = TRUE, legend = "bottom")
+jp3
+# save image
+ggsave("UF_FBA_parent_report_CBCL_scatterplot.png",height = 5, dpi = 300, units = "in", device='png')
+```
+
+
+\nextpage
+
+
+# BASC CHILD REPORT ANALYSIS
+
+## Association between T1 residualised FBA METRICS and T2 residualised BASC CHILD-REPORT DEP scores (controlling for AGE & TCV) 
+```{r}
+# UNCINATE FASCICULUS 
+
+# Scatterplot of Right UF FC (controlling for Age and TCV) with BASC Depression scores : Child report (split into groups)
+c1 = dat %>% 
+  drop_na(GROUP) %>%
+  ggplot(aes(x=UF_R_DEP_BASSC_R, y=T2_BASCC_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Right UF FC") +
+  ylab("BASC-C Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right")  + 
+  theme(legend.position="right") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  ) 
+c1
+```
+
+```{r}
+# Scatterplot of Left UF FC (controlling for Age and TCV) with BASC Depression scores : Child report (split into groups)
+c2 = dat %>% 
+  drop_na(GROUP) %>%
+  ggplot(aes(x=UF_L_DEP_BASCC_R, y=T2_BASCC_DEP_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Left UF FC") +
+  ylab("BASC-C Depression (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right")  + 
+  theme(legend.position="right") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+c2
+```
+
+```{r}
+# join both plots
+jc1 = ggpubr::ggarrange(c1,c2, common.legend = TRUE, legend = "bottom", nrow = 1)
+jc1
+# save image
+ggsave("UF_FBA_child_report_DEP_scatterplot.png", jc1,width = 10, height = 5, dpi = 300, units = "in", device='png')
+```
+
+
+
+```{r}
+# Scatterplot of Left UF FC (controlling for Age and TCV) with BASC Anxiety scores : Child report (split into groups)
+c3 = dat %>% 
+  drop_na(GROUP) %>%
+  ggplot(aes(x=UF_L_ANX_BASSC_R, y=T2_BASCC_ANX_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) + 
+  xlab("Left UF FC") +
+  ylab("BASC-C Anxiety (T2)") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="bottom")  + 
+  theme(legend.position="bottom") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+c3
+# save image
+ggsave("UF_FBA_child_report_ANX_scatterplot.png", c3,width = 10, height = 5, dpi = 300, units = "in", device='png')
+```
+
+
+## Covarying for CBCL Depression scores at T1
+```{r}
+# UNCINATE FASCICULUS 
+
+
+# Scatterplot of Left UF FC (controlling for Age and TCV) with BASC Depression scores : Child report (split into groups)
+c4 = dat %>% 
+  drop_na(GROUP) %>%
+  ggplot(aes(x=UF_L_DEP_BASCC_CBCL_R, y=T2_BASCC_DEP_CBCL_R, color=GROUP)) +
+  geom_point() + 
+  scale_colour_manual(values=custom_colors) +
+  geom_smooth(method=lm, se=F) +
+   xlab("Left UF FC") +
+  ylab("BASC-C Depression (T2)") +
+  labs(caption = "covarying for CBCL scores at T1") +
+  theme_bw() + 
+  theme_minimal() + 
+  theme(axis.line = element_line(colour = "black"),
+        legend.position="none",
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank()) + 
+  theme(legend.position="right")  + 
+  theme(legend.position="right")+
+  theme(legend.position="bottom") + theme(text = element_text(size = 20))+
+  stat_cor(
+    aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+    method = "pearson",
+    r.accuracy = 0.001,
+    p.accuracy = 0.001,
+    label.x.npc = "left",
+    label.y.npc = "top",
+    size = 6
+  )
+c4
+# save image
+ggsave("UF_FBA_child_report_CBCL_scatterplot.png", c4)
+```
